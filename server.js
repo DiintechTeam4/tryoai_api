@@ -1,0 +1,50 @@
+import "dotenv/config";
+import express from "express";
+import cors from "cors";
+import connectDB from "./src/config/db.js";
+import superadminRoutes from "./src/routes/superadmin.routes.js";
+import adminRoutes from "./src/routes/admin.routes.js";
+import clientRoutes from "./src/routes/client.routes.js";
+import clientTabsRoutes from "./src/routes/clientTabs.routes.js";
+import uploadRoutes from "./src/routes/upload.routes.js";
+import userRoutes from "./src/routes/user.routes.js";
+
+const app = express();
+
+app.use(express.json({ limit: '50mb' }));
+app.use(express.urlencoded({ extended: true }));
+
+app.use(
+  cors({
+    origin: process.env.CLIENT_URL || "http://localhost:3000",
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+    credentials: true,
+  }),
+);
+
+app.get("/", (req, res) => res.json({ message: "TryoAI API is running" }));
+
+import clientMiddleware from "./src/middlewares/client.middleware.js";
+
+app.use("/api/superadmin", superadminRoutes);
+app.use("/api/admin", adminRoutes);
+app.use("/api/client", clientRoutes);
+app.use("/api/clienttabs", clientTabsRoutes);
+app.use("/upload", uploadRoutes);
+
+import { deleteUserById } from "./src/controllers/user.controller.js";
+app.delete("/api/user/:id", deleteUserById);
+
+// User routes - clientId comes from URL params
+app.use("/api/clients/:clientId/user", clientMiddleware, userRoutes);
+
+const PORT = process.env.PORT || 8089;
+
+connectDB().then(() => {
+  app.listen(PORT, () =>
+    console.log(`Server running at http://localhost:${PORT}`),
+  );
+});
+
+export default app;
