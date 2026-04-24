@@ -10,6 +10,7 @@ import uploadRoutes from "./src/routes/upload.routes.js";
 import userRoutes from "./src/routes/user.routes.js";
 import storeSettingsRoutes from "./src/routes/storeSettings.routes.js";
 import storeRoutes from "./src/routes/store.routes.js";
+import fashionModelRoutes from "./src/routes/fashionModel.routes.js";
 
 const app = express();
 
@@ -35,6 +36,7 @@ app.use("/api/client", clientRoutes);
 app.use("/api/clienttabs", clientTabsRoutes);
 app.use("/api/storesettings", storeSettingsRoutes);
 app.use("/api/store", storeRoutes);
+app.use("/api/models", fashionModelRoutes);
 app.use("/upload", uploadRoutes);
 
 import { deleteUserById } from "./src/controllers/user.controller.js";
