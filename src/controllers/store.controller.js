@@ -1,10 +1,12 @@
 import { Dress } from '../models/product.model.js';
+import User from '../models/user.model.js';
+import Cart from '../models/cart.model.js';
 import { uploadToR2 } from '../utils/s3.js';
 
 export const getStoreItems = async (req, res) => {
   try {
     const { clientId } = req.params;
-    const { page = 1, limit = 10, search, category, subcategory, type, stockStatus, sortBy = 'createdAt', sortOrder = 'desc' } = req.query;
+    const { page = 1, limit = 10, search, category, subcategory, type, stockStatus, minPrice, maxPrice, sortBy = 'createdAt', sortOrder = 'desc' } = req.query;
 
     const query = { clientId };
 
@@ -20,6 +22,12 @@ export const getStoreItems = async (req, res) => {
     if (subcategory) query.subcategory = subcategory;
     if (type) query.type = type;
     if (stockStatus) query.stockStatus = stockStatus;
+
+    if (minPrice !== undefined || maxPrice !== undefined) {
+      query.price = {};
+      if (minPrice !== undefined) query.price.$gte = Number(minPrice);
+      if (maxPrice !== undefined) query.price.$lte = Number(maxPrice);
+    }
 
     const sortOptions = {};
     sortOptions[sortBy] = sortOrder === 'asc' ? 1 : -1;
@@ -44,6 +52,14 @@ export const getStoreItems = async (req, res) => {
         pages: Math.ceil(total / parseInt(limit))
       }
     });
+  } catch (error) { res.status(500).json({ success: false, message: error.message }); }
+};
+
+export const getStoreItemById = async (req, res) => {
+  try {
+    const item = await Dress.findById(req.params.id).populate('tags', 'name');
+    if (!item) return res.status(404).json({ success: false, message: 'Item not found' });
+    res.json({ success: true, data: item });
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
 };
 
@@ -121,5 +137,54 @@ export const deleteStoreItem = async (req, res) => {
   try {
     await Dress.findByIdAndDelete(req.params.id);
     res.json({ success: true, message: 'Deleted' });
+  } catch (error) { res.status(500).json({ success: false, message: error.message }); }
+};
+
+// --- CART METHODS ---
+export const getCart = async (req, res) => {
+  try {
+    const cart = await Cart.findOne({ user: req.user.id }).populate('items.product');
+    res.json({ success: true, cart: cart ? cart.items : [] });
+  } catch (error) { res.status(500).json({ success: false, message: error.message }); }
+};
+
+export const addToCart = async (req, res) => {
+  try {
+    const { productId, size, quantity = 1 } = req.body;
+    const { clientId } = req.params;
+
+    let cart = await Cart.findOne({ user: req.user.id });
+    
+    if (!cart) {
+      cart = new Cart({ user: req.user.id, clientId, items: [] });
+    }
+
+    // Check if item already exists in cart with same product AND same size
+    const existingIndex = cart.items.findIndex(item => 
+      item.product.toString() === productId && item.size === size
+    );
+
+    if (existingIndex > -1) {
+      cart.items[existingIndex].quantity += Number(quantity);
+    } else {
+      cart.items.push({ product: productId, size, quantity: Number(quantity) });
+    }
+    
+    await cart.save();
+    res.json({ success: true, message: 'Added to cart' });
+  } catch (error) { res.status(500).json({ success: false, message: error.message }); }
+};
+
+export const removeFromCart = async (req, res) => {
+  try {
+    const { itemId } = req.params; // cart item sub-document ID
+    const cart = await Cart.findOne({ user: req.user.id });
+    
+    if (!cart) return res.status(404).json({ success: false, message: 'Cart not found' });
+    
+    cart.items = cart.items.filter(item => item._id.toString() !== itemId);
+    await cart.save();
+    
+    res.json({ success: true, message: 'Removed from cart' });
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
 };

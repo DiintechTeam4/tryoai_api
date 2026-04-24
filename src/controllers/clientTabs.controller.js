@@ -99,3 +99,65 @@ export const saveProfileSchema = async (req, res) => {
     return res.status(500).json({ success: false, message: err.message });
   }
 };
+
+export const getUserTabs = async (req, res) => {
+  try {
+    const { clientId } = req.params;
+    let clientTabs = await ClientTabs.findOne({ clientId });
+
+    if (!clientTabs) {
+      if (clientId !== 'DEFAULT') {
+        const client = await Client.findOne({ clientId });
+        if (!client) return res.status(404).json({ success: false, message: 'Client nahi mila' });
+      }
+
+      // Default User Tabs (e.g. Overview, Profile, Settings)
+      const defaultUserTabs = [
+        { name: 'Overview', icon: 'fa-home', order: 0, enabled: true, categories: [] },
+        { name: 'Available Plots', icon: 'fa-cube', order: 1, enabled: true, categories: [] },
+        { name: 'Reels', icon: 'fa-video', order: 2, enabled: true, categories: [] },
+        { name: 'Profile', icon: 'fa-user', order: 3, enabled: true, categories: [] }
+      ];
+
+      if (clientId === 'DEFAULT') {
+        return res.json({ success: true, userTabs: defaultUserTabs });
+      }
+
+      const clientRecord = await Client.findOne({ clientId });
+      clientTabs = await ClientTabs.create({ clientId, clientRef: clientRecord._id, userTabs: defaultUserTabs });
+    } else if (!clientTabs.userTabs || clientTabs.userTabs.length === 0) {
+      // Initialize if empty
+      const defaultUserTabs = [
+        { name: 'Overview', icon: 'fa-home', order: 0, enabled: true, categories: [] },
+        { name: 'Available Plots', icon: 'fa-cube', order: 1, enabled: true, categories: [] },
+        { name: 'Reels', icon: 'fa-video', order: 2, enabled: true, categories: [] },
+        { name: 'Profile', icon: 'fa-user', order: 3, enabled: true, categories: [] }
+      ];
+      clientTabs.userTabs = defaultUserTabs;
+      await clientTabs.save();
+    }
+
+    return res.json({ success: true, userTabs: clientTabs.userTabs });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const saveUserTabs = async (req, res) => {
+  try {
+    const { clientId } = req.params;
+    const { userTabs } = req.body;
+    if (!Array.isArray(userTabs))
+      return res.status(400).json({ success: false, message: 'userTabs array required hai' });
+
+    const clientTabs = await ClientTabs.findOneAndUpdate(
+      { clientId },
+      { $set: { userTabs } },
+      { new: true, upsert: true }
+    );
+
+    return res.json({ success: true, userTabs: clientTabs.userTabs });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};

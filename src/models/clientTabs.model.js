@@ -9,9 +9,10 @@ const fieldSchema = new Schema({
   id:       { type: String },
   label:    { type: String, required: true },
   key:      { type: String, required: true },
-  type:     { type: String, enum: ['text', 'number', 'email', 'tel', 'date', 'select', 'textarea', 'checkbox'], default: 'text' },
+  type:     { type: String, enum: ['text', 'number', 'email', 'tel', 'date', 'select', 'multi-select', 'textarea', 'checkbox', 'single-file', 'multi-file'], default: 'text' },
   required: { type: Boolean, default: false },
   options:  [{ type: String }], // for select/dropdown
+  accept:   { type: String }, // for file uploads
 }, schemaOptions);
 
 const sectionSchema = new Schema({
@@ -30,6 +31,7 @@ const clientTabsSchema = new Schema({
   clientId:      { type: String, required: true, unique: true },
   clientRef:     { type: Schema.Types.ObjectId, ref: 'Client' },
   tabs:          [tabSchema],
+  userTabs:      [tabSchema], // user panel dynamic sidebar
   profileSchema: [sectionSchema], // dynamic user profile form
 }, { timestamps: true });
 

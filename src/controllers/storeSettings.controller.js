@@ -33,7 +33,12 @@ export const deleteCategory = async (req, res) => {
 export const getSubCategories = async (req, res) => {
   try {
     const { clientId } = req.params;
-    const items = await SubCategory.find({ clientId }).populate('categoryId', 'name').sort({ createdAt: -1 });
+    const { categoryId } = req.query;
+    
+    const query = { clientId };
+    if (categoryId) query.categoryId = categoryId;
+    
+    const items = await SubCategory.find(query).populate('categoryId', 'name').sort({ createdAt: -1 });
     res.json({ success: true, data: items });
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
 };
