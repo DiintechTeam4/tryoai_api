@@ -8,6 +8,8 @@ import clientRoutes from "./src/routes/client.routes.js";
 import clientTabsRoutes from "./src/routes/clientTabs.routes.js";
 import uploadRoutes from "./src/routes/upload.routes.js";
 import userRoutes from "./src/routes/user.routes.js";
+import storeSettingsRoutes from "./src/routes/storeSettings.routes.js";
+import storeRoutes from "./src/routes/store.routes.js";
 
 const app = express();
 
@@ -31,6 +33,8 @@ app.use("/api/superadmin", superadminRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/client", clientRoutes);
 app.use("/api/clienttabs", clientTabsRoutes);
+app.use("/api/storesettings", storeSettingsRoutes);
+app.use("/api/store", storeRoutes);
 app.use("/upload", uploadRoutes);
 
 import { deleteUserById } from "./src/controllers/user.controller.js";

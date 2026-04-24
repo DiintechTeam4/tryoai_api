@@ -8,12 +8,16 @@ const dressSchema = new Schema({
   brand: String, category: { type: String, required: true }, subcategory: String,
   type: { type: String, required: true }, name: String, description: String,
   imageKey: String, imageUrl: String,
+  images: [{ key: String, url: String }],
   price: Number, originalPrice: Number,
-  sizes: [{ size: { type: String, enum: ['XS', 'S', 'M', 'L', 'XL', 'XXL'] }, selected: { type: Boolean, default: true } }],
+  sizes: [{ type: String, enum: ['XS', 'S', 'M', 'L', 'XL', 'XXL', '3XL', '4XL'] }],
   stockStatus:  { type: String, enum: ['in_stock', 'out_of_stock', 'limited'], default: 'in_stock' },
+  stockQuantity: { type: Number, default: 0 },
   visibility:   { type: String, enum: ['public', 'private'], default: 'private' },
   disabled:     { type: Boolean, default: false },
   isNewArrival: { type: Boolean, default: false },
+  discountPercent: { type: Number, default: 0 },
+  tags: [{ type: mongoose.Schema.Types.ObjectId, ref: 'Tag' }],
 }, { timestamps: true });
 
 dressSchema.index({ clientId: 1, category: 1 });
