@@ -11,6 +11,9 @@ import userRoutes from "./src/routes/user.routes.js";
 import storeSettingsRoutes from "./src/routes/storeSettings.routes.js";
 import storeRoutes from "./src/routes/store.routes.js";
 import fashionModelRoutes from "./src/routes/fashionModel.routes.js";
+import addressRoutes from "./src/routes/address.routes.js";
+import orderRoutes from "./src/routes/order.routes.js";
+import wishlistRoutes from "./src/routes/wishlist.routes.js";
 
 const app = express();
 
@@ -42,8 +45,10 @@ app.use("/upload", uploadRoutes);
 import { deleteUserById } from "./src/controllers/user.controller.js";
 app.delete("/api/user/:id", deleteUserById);
 
-// User routes - clientId comes from URL params
 app.use("/api/clients/:clientId/user", clientMiddleware, userRoutes);
+app.use("/api/clients/:clientId/address", clientMiddleware, addressRoutes);
+app.use("/api/clients/:clientId/orders", clientMiddleware, orderRoutes);
+app.use("/api/clients/:clientId/wishlist", clientMiddleware, wishlistRoutes);
 
 const PORT = process.env.PORT || 8089;
 
