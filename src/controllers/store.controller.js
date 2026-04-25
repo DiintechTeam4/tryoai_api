@@ -3,6 +3,28 @@ import User from '../models/user.model.js';
 import Cart from '../models/cart.model.js';
 import { uploadToR2 } from '../utils/s3.js';
 
+export const getStoreMetadata = async (req, res) => {
+  try {
+    const { clientId } = req.params;
+    const query = { clientId: String(clientId) };
+    
+    const categories = await Dress.distinct('category', query);
+    const subcategories = await Dress.distinct('subcategory', query);
+    const types = await Dress.distinct('type', query);
+
+    res.json({
+      success: true,
+      data: {
+        categories: categories.filter(Boolean),
+        subcategories: subcategories.filter(Boolean),
+        types: types.filter(Boolean)
+      }
+    });
+  } catch (error) {
+    res.status(500).json({ success: false, message: error.message });
+  }
+};
+
 export const getStoreItems = async (req, res) => {
   try {
     const { clientId } = req.params;
@@ -18,15 +40,15 @@ export const getStoreItems = async (req, res) => {
       ];
     }
     
-    if (category) query.category = category;
-    if (subcategory) query.subcategory = subcategory;
-    if (type) query.type = type;
+    if (category && category !== "") query.category = category;
+    if (subcategory && subcategory !== "") query.subcategory = subcategory;
+    if (type && type !== "") query.type = type;
     if (stockStatus) query.stockStatus = stockStatus;
 
-    if (minPrice !== undefined || maxPrice !== undefined) {
+    if ((minPrice !== undefined && minPrice !== "") || (maxPrice !== undefined && maxPrice !== "")) {
       query.price = {};
-      if (minPrice !== undefined) query.price.$gte = Number(minPrice);
-      if (maxPrice !== undefined) query.price.$lte = Number(maxPrice);
+      if (minPrice !== undefined && minPrice !== "") query.price.$gte = Number(minPrice);
+      if (maxPrice !== undefined && maxPrice !== "") query.price.$lte = Number(maxPrice);
     }
 
     const sortOptions = {};

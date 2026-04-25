@@ -2,7 +2,7 @@ import jwt from 'jsonwebtoken';
 
 const authMiddleware = (roles = []) => (req, res, next) => {
   const authHeader = req.headers.authorization;
-  const token = authHeader?.split(' ')[1]?.trim();
+  const token = authHeader?.split(/\s+/)[1];
   
   if (!token || token === 'null' || token === 'undefined')
     return res.status(401).json({ success: false, message: 'Token required' });

@@ -1,6 +1,7 @@
 import Order from '../models/order.model.js';
 import { Dress } from '../models/product.model.js';
 import Address from '../models/address.model.js';
+import Client from '../models/client.model.js';
 import Cashfree from '../utils/cashfree.js';
 
 export const getCashfreeConfig = async (req, res) => {
@@ -142,6 +143,53 @@ export const getOrderById = async (req, res) => {
       return res.status(404).json({ success: false, message: 'Order not found' });
     }
     res.status(200).json({ success: true, data: order });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const getAllClientOrders = async (req, res) => {
+  try {
+    const { clientId } = req; // From clientMiddleware
+    
+    // Safety check: If role is client, ensure they only see their own orders
+    if (req.user.role === 'client') {
+      const client = await Client.findById(req.user.id);
+      if (!client || client.clientId !== clientId) {
+        return res.status(403).json({ success: false, message: 'Access denied: You can only view your own orders' });
+      }
+    }
+
+    const orders = await Order.find({ clientId })
+      .populate('userId', 'name email mobileNumber')
+      .populate('items.productId')
+      .populate('shippingAddress')
+      .sort({ createdAt: -1 });
+      
+    res.status(200).json({ success: true, data: orders });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const updateOrderStatus = async (req, res) => {
+  try {
+    const { orderId } = req.params;
+    const { status, paymentStatus } = req.body;
+    
+    const updateData = {};
+    if (status) updateData.status = status;
+    if (paymentStatus) updateData.paymentStatus = paymentStatus;
+
+    const order = await Order.findOneAndUpdate(
+      { _id: orderId, clientId: req.clientId },
+      updateData,
+      { returnDocument: 'after' }
+    );
+
+    if (!order) return res.status(404).json({ success: false, message: 'Order not found' });
+    
+    res.json({ success: true, data: order, message: 'Order updated successfully' });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

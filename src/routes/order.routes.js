@@ -3,15 +3,18 @@ const router = express.Router();
 import authMiddleware from '../middlewares/auth.middleware.js';
 import * as orderController from '../controllers/order.controller.js';
 
+// Public payment page
 router.get('/pay/:sessionId', orderController.renderPaymentPage);
 
-const userAuth = authMiddleware(['user']);
-router.use(userAuth);
+// Client Management Routes
+router.get('/all', authMiddleware(['client', 'admin', 'superadmin']), orderController.getAllClientOrders);
+router.put('/:orderId/status', authMiddleware(['client', 'admin', 'superadmin']), orderController.updateOrderStatus);
 
-router.get('/config', orderController.getCashfreeConfig);
-router.post('/', orderController.createOrder);
-router.post('/verify-payment', orderController.verifyPayment);
-router.get('/my-orders', orderController.getMyOrders);
-router.get('/:id', orderController.getOrderById);
+// Config and User Routes
+router.get('/config', authMiddleware(['user']), orderController.getCashfreeConfig);
+router.post('/', authMiddleware(['user']), orderController.createOrder);
+router.post('/verify-payment', authMiddleware(['user']), orderController.verifyPayment);
+router.get('/my-orders', authMiddleware(['user']), orderController.getMyOrders);
+router.get('/:id', authMiddleware(['user']), orderController.getOrderById);
 
 export default router;
