@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import jwt from 'jsonwebtoken';
 import Client from '../models/client.model.js';
+import Transaction from '../models/transaction.model.js';
 
 const signToken = (client) =>
   jwt.sign({ id: client._id, role: 'client' }, process.env.JWT_SECRET, { expiresIn: '7d' });
@@ -207,6 +208,44 @@ export const getUserToken = async (req, res) => {
     );
 
     return res.json({ success: true, token, name: user.name, email: user.email, clientId: user.clientId });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const getWalletHistory = async (req, res) => {
+  try {
+    const transactions = await Transaction.find({ clientId: req.user.id }).sort({ createdAt: -1 });
+    const client = await Client.findById(req.user.id).select('walletBalance');
+    
+    return res.json({
+      success: true,
+      balance: client.walletBalance,
+      data: transactions
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const addFunds = async (req, res) => {
+  try {
+    const { amount } = req.body;
+    if (!amount || amount <= 0) return res.status(400).json({ success: false, message: 'Invalid amount' });
+
+    const client = await Client.findById(req.user.id);
+    client.walletBalance += Number(amount);
+    await client.save();
+
+    await Transaction.create({
+      clientId: req.user.id,
+      amount,
+      type: 'credit',
+      description: 'Funds added to wallet',
+      status: 'completed'
+    });
+
+    return res.json({ success: true, message: 'Funds added successfully', balance: client.walletBalance });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }

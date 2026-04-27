@@ -27,6 +27,7 @@ const clientSchema = new Schema({
   emailVerified: { type: Boolean, default: false },
 
   isProfileCompleted: { type: Boolean, default: false },
+  walletBalance: { type: Number, default: 0 },
 
   createdBy: { type: mongoose.Schema.Types.ObjectId, ref: 'Staff', default: null },
 }, { timestamps: true });

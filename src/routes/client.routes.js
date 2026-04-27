@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { clientRegister, clientLogin, clientGoogleLogin, getClientProfile, getClientUsers, getPublicClientsList, getUserToken, addUser } from '../controllers/client.controller.js';
+import { clientRegister, clientLogin, clientGoogleLogin, getClientProfile, getClientUsers, getPublicClientsList, getUserToken, addUser, getWalletHistory, addFunds } from '../controllers/client.controller.js';
 import { getProfileSchema, saveProfileSchema } from '../controllers/clientTabs.controller.js';
 import authMiddleware from '../middlewares/auth.middleware.js';
 import Client from '../models/client.model.js';
@@ -28,5 +28,9 @@ router.get('/get-user-token/:userId', authMiddleware(['client']), getUserToken);
 router.post('/users/add',             authMiddleware(['client']), addUser);
 router.get('/profile-schema',         authMiddleware(['client']), attachClientId, getProfileSchema);
 router.put('/profile-schema',         authMiddleware(['client']), attachClientId, saveProfileSchema);
+
+// Wallet Routes
+router.get('/wallet',         authMiddleware(['client']), getWalletHistory);
+router.post('/wallet/add',    authMiddleware(['client']), addFunds);
 
 export default router;
