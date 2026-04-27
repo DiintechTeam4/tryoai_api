@@ -15,6 +15,8 @@ import addressRoutes from "./src/routes/address.routes.js";
 import orderRoutes from "./src/routes/order.routes.js";
 import wishlistRoutes from "./src/routes/wishlist.routes.js";
 import walletRoutes from "./src/routes/wallet.routes.js";
+import generationRoutes from "./src/routes/generation.routes.js";
+import userImageRoutes from "./src/routes/userImage.routes.js";
 
 const app = express();
 
@@ -51,6 +53,8 @@ app.use("/api/clients/:clientId/address", clientMiddleware, addressRoutes);
 app.use("/api/clients/:clientId/orders", clientMiddleware, orderRoutes);
 app.use("/api/clients/:clientId/wishlist", clientMiddleware, wishlistRoutes);
 app.use("/api/clients/:clientId/wallet-mgmt", clientMiddleware, walletRoutes);
+app.use("/api/clients/:clientId/generation", clientMiddleware, generationRoutes);
+app.use("/api/clients/:clientId/user-images", clientMiddleware, userImageRoutes);
 
 const PORT = process.env.PORT || 8089;
 

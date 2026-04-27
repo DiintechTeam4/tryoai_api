@@ -1,4 +1,5 @@
 import { Category, SubCategory, ClothType, Tag } from '../models/storeSettings.model.js';
+import { uploadToR2 } from '../utils/s3.js';
 
 // ---- CATEGORIES ----
 export const getCategories = async (req, res) => {
@@ -11,13 +12,30 @@ export const getCategories = async (req, res) => {
 export const createCategory = async (req, res) => {
   try {
     const { clientId } = req.params;
-    const item = await Category.create({ clientId, ...req.body });
+    let data = { ...req.body };
+
+    if (req.file) {
+      const { key, url } = await uploadToR2(req.file, `clients/${clientId}/categories`);
+      data.imageKey = key;
+      data.imageUrl = url;
+    }
+
+    const item = await Category.create({ clientId, ...data });
     res.status(201).json({ success: true, data: item });
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
 };
 export const updateCategory = async (req, res) => {
   try {
-    const item = await Category.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const { clientId } = req.params;
+    let data = { ...req.body };
+
+    if (req.file) {
+      const { key, url } = await uploadToR2(req.file, `clients/${clientId}/categories`);
+      data.imageKey = key;
+      data.imageUrl = url;
+    }
+
+    const item = await Category.findByIdAndUpdate(req.params.id, data, { returnDocument: 'after' });
     res.json({ success: true, data: item });
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
 };
@@ -45,13 +63,30 @@ export const getSubCategories = async (req, res) => {
 export const createSubCategory = async (req, res) => {
   try {
     const { clientId } = req.params;
-    const item = await SubCategory.create({ clientId, ...req.body });
+    let data = { ...req.body };
+
+    if (req.file) {
+      const { key, url } = await uploadToR2(req.file, `clients/${clientId}/subcategories`);
+      data.imageKey = key;
+      data.imageUrl = url;
+    }
+
+    const item = await SubCategory.create({ clientId, ...data });
     res.status(201).json({ success: true, data: item });
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
 };
 export const updateSubCategory = async (req, res) => {
   try {
-    const item = await SubCategory.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const { clientId } = req.params;
+    let data = { ...req.body };
+
+    if (req.file) {
+      const { key, url } = await uploadToR2(req.file, `clients/${clientId}/subcategories`);
+      data.imageKey = key;
+      data.imageUrl = url;
+    }
+
+    const item = await SubCategory.findByIdAndUpdate(req.params.id, data, { returnDocument: 'after' });
     res.json({ success: true, data: item });
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
 };
@@ -79,7 +114,7 @@ export const createClothType = async (req, res) => {
 };
 export const updateClothType = async (req, res) => {
   try {
-    const item = await ClothType.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const item = await ClothType.findByIdAndUpdate(req.params.id, req.body, { returnDocument: 'after' });
     res.json({ success: true, data: item });
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
 };
@@ -107,7 +142,7 @@ export const createTag = async (req, res) => {
 };
 export const updateTag = async (req, res) => {
   try {
-    const item = await Tag.findByIdAndUpdate(req.params.id, req.body, { new: true });
+    const item = await Tag.findByIdAndUpdate(req.params.id, req.body, { returnDocument: 'after' });
     res.json({ success: true, data: item });
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
 };

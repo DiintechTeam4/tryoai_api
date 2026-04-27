@@ -5,6 +5,8 @@ const categorySchema = new mongoose.Schema({
   name: { type: String, required: true },
   description: { type: String },
   status: { type: String, enum: ['Active', 'Inactive'], default: 'Active' },
+  imageKey: { type: String },
+  imageUrl: { type: String },
 }, { timestamps: true });
 
 const subCategorySchema = new mongoose.Schema({
@@ -13,6 +15,8 @@ const subCategorySchema = new mongoose.Schema({
   name: { type: String, required: true },
   description: { type: String },
   status: { type: String, enum: ['Active', 'Inactive'], default: 'Active' },
+  imageKey: { type: String },
+  imageUrl: { type: String },
 }, { timestamps: true });
 
 const clothTypeSchema = new mongoose.Schema({

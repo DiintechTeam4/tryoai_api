@@ -4,6 +4,8 @@ import PlanPurchase from '../models/planPurchase.model.js';
 import Client from '../models/client.model.js';
 import User from '../models/user.model.js';
 import Cashfree from '../utils/cashfree.js';
+import CreditCharge from '../models/creditCharge.model.js';
+import CreditUsage from '../models/creditUsage.model.js';
 
 // --- Credit Plans CRUD ---
 export const getCreditPlans = async (req, res) => {
@@ -34,7 +36,7 @@ export const updateCreditPlan = async (req, res) => {
     const plan = await CreditPlan.findOneAndUpdate(
       { _id: id, clientId: req.clientId },
       req.body,
-      { new: true }
+      { returnDocument: 'after' }
     );
     res.json({ success: true, data: plan });
   } catch (err) {
@@ -159,7 +161,7 @@ export const verifyPlanPayment = async (req, res) => {
       const purchase = await PlanPurchase.findOneAndUpdate(
         { transactionId: order_id, paymentStatus: 'pending' },
         { paymentStatus: 'completed' },
-        { new: true }
+        { returnDocument: 'after' }
       );
 
       if (purchase) {
@@ -172,7 +174,7 @@ export const verifyPlanPayment = async (req, res) => {
               totalPurchased: purchase.creditsAdded
             } 
           },
-          { upsert: true, new: true }
+          { upsert: true, returnDocument: 'after' }
         );
         return res.json({ success: true, message: 'Payment verified and credits added' });
       } else {
@@ -196,19 +198,125 @@ export const verifyPlanPayment = async (req, res) => {
 export const getUserWallet = async (req, res) => {
   try {
     const balance = await UserCredit.findOne({ userId: req.user.id, clientId: req.clientId });
-    const history = await PlanPurchase.find({ 
+    
+    const purchases = await PlanPurchase.find({ 
       userId: req.user.id, 
       clientId: req.clientId,
       paymentStatus: { $in: ['completed', 'failed'] }
-    })
-    .populate('planId', 'name')
-    .sort({ createdAt: -1 });
+    }).populate('planId', 'name');
+
+    const usage = await CreditUsage.find({
+      userId: req.user.id,
+      clientId: req.clientId
+    }).populate('details.productId', 'name');
+
+    // Combine and sort by date
+    const history = [
+      ...purchases.map(p => ({
+        _id: p._id,
+        type: 'purchase',
+        name: p.planId?.name || 'Credit Purchase',
+        amount: p.amount,
+        credits: p.creditsAdded,
+        status: p.paymentStatus,
+        createdAt: p.createdAt
+      })),
+      ...usage.map(u => ({
+        _id: u._id,
+        type: 'usage',
+        name: u.type === 'image_generation' ? 'Image Generation' : 'Video Generation',
+        amount: 0,
+        credits: -u.creditsSpent,
+        status: 'completed',
+        createdAt: u.createdAt,
+        details: u.details
+      }))
+    ].sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
     res.json({ 
       success: true, 
       balance: balance?.availableCredits || 0,
       history 
     });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const deductCredits = async (req, res) => {
+  try {
+    const { type, duration, productId } = req.body; // type: 'image' or 'video'
+    const userId = req.user.id;
+    const clientId = req.clientId;
+
+    // 1. Get client charges
+    let charges = await CreditCharge.findOne({ clientId });
+    if (!charges) charges = { imageCharge: 10, videoCharge: 50 }; // defaults
+
+    let cost = 0;
+    if (type === 'image') {
+      cost = charges.imageCharge;
+    } else if (type === 'video') {
+      // Per second logic
+      const sec = duration || 1; // default 1 sec
+      cost = charges.videoCharge * sec;
+    } else {
+      return res.status(400).json({ success: false, message: 'Invalid generation type' });
+    }
+
+    // 2. Check user balance
+    const userCredit = await UserCredit.findOne({ userId, clientId });
+    if (!userCredit || userCredit.availableCredits < cost) {
+      return res.status(400).json({ success: false, message: 'Insufficient credits' });
+    }
+
+    // 3. Deduct credits
+    userCredit.availableCredits -= cost;
+    await userCredit.save();
+
+    // 4. Record usage
+    await CreditUsage.create({
+      userId,
+      clientId,
+      type: type === 'image' ? 'image_generation' : 'video_generation',
+      creditsSpent: cost,
+      details: {
+        productId,
+        videoDuration: type === 'video' ? duration : undefined
+      }
+    });
+
+    res.json({ 
+      success: true, 
+      message: `${cost} credits deducted`,
+      remainingBalance: userCredit.availableCredits
+    });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const getCreditCharges = async (req, res) => {
+  try {
+    let charges = await CreditCharge.findOne({ clientId: req.clientId });
+    if (!charges) {
+      charges = await CreditCharge.create({ clientId: req.clientId });
+    }
+    res.json({ success: true, data: charges });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const updateCreditCharges = async (req, res) => {
+  try {
+    const { imageCharge, videoCharge } = req.body;
+    const charges = await CreditCharge.findOneAndUpdate(
+      { clientId: req.clientId },
+      { imageCharge, videoCharge },
+      { returnDocument: 'after', upsert: true }
+    );
+    res.json({ success: true, data: charges });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

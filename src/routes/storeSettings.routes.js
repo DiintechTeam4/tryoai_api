@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import multer from 'multer';
 import {
   getCategories, createCategory, updateCategory, deleteCategory,
   getSubCategories, createSubCategory, updateSubCategory, deleteSubCategory,
@@ -8,18 +9,18 @@ import {
 import authMiddleware from '../middlewares/auth.middleware.js';
 
 const router = Router();
-
+const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 5 * 1024 * 1024 } });
 
 // Categories
 router.get('/:clientId/categories', authMiddleware(['user', 'client', 'admin', 'superadmin']), getCategories);
-router.post('/:clientId/categories', authMiddleware(['client', 'admin', 'superadmin']), createCategory);
-router.put('/:clientId/categories/:id', authMiddleware(['client', 'admin', 'superadmin']), updateCategory);
+router.post('/:clientId/categories', authMiddleware(['client', 'admin', 'superadmin']), upload.single('image'), createCategory);
+router.put('/:clientId/categories/:id', authMiddleware(['client', 'admin', 'superadmin']), upload.single('image'), updateCategory);
 router.delete('/:clientId/categories/:id', authMiddleware(['client', 'admin', 'superadmin']), deleteCategory);
 
 // SubCategories
 router.get('/:clientId/subcategories', authMiddleware(['user', 'client', 'admin', 'superadmin']), getSubCategories);
-router.post('/:clientId/subcategories', authMiddleware(['client', 'admin', 'superadmin']), createSubCategory);
-router.put('/:clientId/subcategories/:id', authMiddleware(['client', 'admin', 'superadmin']), updateSubCategory);
+router.post('/:clientId/subcategories', authMiddleware(['client', 'admin', 'superadmin']), upload.single('image'), createSubCategory);
+router.put('/:clientId/subcategories/:id', authMiddleware(['client', 'admin', 'superadmin']), upload.single('image'), updateSubCategory);
 router.delete('/:clientId/subcategories/:id', authMiddleware(['client', 'admin', 'superadmin']), deleteSubCategory);
 
 // Cloth Types
