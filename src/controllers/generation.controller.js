@@ -1,9 +1,10 @@
 import axios from 'axios';
 import { GeneratedImage, Dress, Model, UserImage } from '../models/product.model.js';
-import { deductCredits } from './wallet.controller.js';
+import { deductUserCreditsInternal } from './wallet.controller.js';
 import { uploadToR2 } from '../utils/s3.js';
 import LightXApiKey from '../models/lightxApiKey.model.js';
 
+// ... (getWorkingLightXKey remains same)
 const getWorkingLightXKey = async (clientId) => {
   // 1. Try to get the explicitly active working key
   let keyDoc = await LightXApiKey.findOne({ clientId, isActive: true, isWorking: true });
@@ -26,6 +27,19 @@ export const generateTryOn = async (req, res) => {
     const { productId, modelId, type, duration } = req.body; // type: 'image' or 'video'
     const userId = req.user.id;
     const clientId = req.clientId;
+
+    // 0. Deduct Credits First
+    try {
+      await deductUserCreditsInternal({ 
+        type: type || 'image', 
+        duration, 
+        productId, 
+        userId, 
+        clientId 
+      });
+    } catch (creditErr) {
+      return res.status(400).json({ success: false, message: creditErr.message });
+    }
 
     // ... (rest of the initial checks remain same)
     const product = await Dress.findById(productId);

@@ -243,56 +243,61 @@ export const getUserWallet = async (req, res) => {
   }
 };
 
+export const deductUserCreditsInternal = async ({ type, duration, productId, userId, clientId }) => {
+  // 1. Get client charges
+  let charges = await CreditCharge.findOne({ clientId });
+  if (!charges) charges = { imageCharge: 10, videoCharge: 50 }; // defaults
+
+  let cost = 0;
+  if (type === 'image') {
+    cost = charges.imageCharge;
+  } else if (type === 'video') {
+    const sec = duration || 1;
+    cost = charges.videoCharge * sec;
+  } else {
+    throw new Error('Invalid generation type');
+  }
+
+  // 2. Check user balance
+  const userCredit = await UserCredit.findOne({ userId, clientId });
+  if (!userCredit || userCredit.availableCredits < cost) {
+    throw new Error('Insufficient credits');
+  }
+
+  // 3. Deduct credits
+  userCredit.availableCredits -= cost;
+  await userCredit.save();
+
+  // 4. Record usage
+  await CreditUsage.create({
+    userId,
+    clientId,
+    type: type === 'image' ? 'image_generation' : 'video_generation',
+    creditsSpent: cost,
+    details: {
+      productId,
+      videoDuration: type === 'video' ? duration : undefined
+    }
+  });
+
+  return { cost, remainingBalance: userCredit.availableCredits };
+};
+
 export const deductCredits = async (req, res) => {
   try {
-    const { type, duration, productId } = req.body; // type: 'image' or 'video'
+    const { type, duration, productId } = req.body;
     const userId = req.user.id;
     const clientId = req.clientId;
 
-    // 1. Get client charges
-    let charges = await CreditCharge.findOne({ clientId });
-    if (!charges) charges = { imageCharge: 10, videoCharge: 50 }; // defaults
-
-    let cost = 0;
-    if (type === 'image') {
-      cost = charges.imageCharge;
-    } else if (type === 'video') {
-      // Per second logic
-      const sec = duration || 1; // default 1 sec
-      cost = charges.videoCharge * sec;
-    } else {
-      return res.status(400).json({ success: false, message: 'Invalid generation type' });
-    }
-
-    // 2. Check user balance
-    const userCredit = await UserCredit.findOne({ userId, clientId });
-    if (!userCredit || userCredit.availableCredits < cost) {
-      return res.status(400).json({ success: false, message: 'Insufficient credits' });
-    }
-
-    // 3. Deduct credits
-    userCredit.availableCredits -= cost;
-    await userCredit.save();
-
-    // 4. Record usage
-    await CreditUsage.create({
-      userId,
-      clientId,
-      type: type === 'image' ? 'image_generation' : 'video_generation',
-      creditsSpent: cost,
-      details: {
-        productId,
-        videoDuration: type === 'video' ? duration : undefined
-      }
-    });
+    const result = await deductUserCreditsInternal({ type, duration, productId, userId, clientId });
 
     res.json({ 
       success: true, 
-      message: `${cost} credits deducted`,
-      remainingBalance: userCredit.availableCredits
+      message: `${result.cost} credits deducted`,
+      remainingBalance: result.remainingBalance
     });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    res.status(err.message === 'Insufficient credits' ? 400 : 500).json({ success: false, message: err.message });
   }
 };
 
