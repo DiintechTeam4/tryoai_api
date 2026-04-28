@@ -15,6 +15,7 @@ import {
   sendForgotPasswordOTP,
   resetPassword,
   deleteUserById,
+  updateUserLocation,
 } from '../controllers/user.controller.js';
 import authMiddleware from '../middlewares/auth.middleware.js';
 import { r2Upload } from '../middlewares/r2.middleware.js';
@@ -44,6 +45,7 @@ router.post('/verify-otp',         verifyOTP);
 router.get('/profile',             authMiddleware(['user']), getUserProfile);
 router.put('/profile',             authMiddleware(['user']), updateUserProfile);
 router.get('/profile-schema',      authMiddleware(['user']), getProfileSchema);
+router.put('/update-location',     authMiddleware(['user']), updateUserLocation);
 
 // Profile Image - r2Upload middleware file upload + R2 pe store karega
 router.put('/profile/image',

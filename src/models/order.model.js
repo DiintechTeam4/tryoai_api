@@ -40,7 +40,9 @@ const orderSchema = new mongoose.Schema({
   },
   cashfreeOrderId: String,
   paymentSessionId: String,
-  paymentOrderId: String
+  paymentOrderId: String,
+  cancellationReason: String,
+  cancellationMessage: String
 }, {
   timestamps: true
 });

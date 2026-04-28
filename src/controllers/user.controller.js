@@ -722,3 +722,34 @@ export const deleteUserById = async (req, res) => {
     return res.status(500).json({ success: false, message: err.message });
   }
 };
+
+export const updateUserLocation = async (req, res) => {
+  try {
+    const { lat, lng } = req.body;
+    if (lat === undefined || lng === undefined) {
+      return res.status(400).json({ success: false, message: "Latitude and Longitude are required" });
+    }
+
+    const user = await User.findByIdAndUpdate(
+      req.user.id,
+      {
+        $set: {
+          currentLocation: {
+            lat,
+            lng,
+            updatedAt: new Date()
+          }
+        }
+      },
+      { new: true }
+    ).select("-password");
+
+    if (!user) {
+      return res.status(404).json({ success: false, message: "User not found" });
+    }
+
+    res.status(200).json({ success: true, message: "Location updated successfully", data: user.currentLocation });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};

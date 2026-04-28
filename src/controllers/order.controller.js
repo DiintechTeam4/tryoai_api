@@ -195,6 +195,49 @@ export const updateOrderStatus = async (req, res) => {
   }
 };
 
+export const cancelOrder = async (req, res) => {
+  try {
+    const { orderId } = req.params;
+    const { reason, message } = req.body;
+
+    const order = await Order.findOne({ _id: orderId, userId: req.user.id });
+
+    if (!order) {
+      return res.status(404).json({ success: false, message: 'Order not found' });
+    }
+
+    if (order.status === 'cancelled') {
+      return res.status(400).json({ success: false, message: 'Order is already cancelled' });
+    }
+
+    if (['shipped', 'delivered'].includes(order.status)) {
+      return res.status(400).json({ success: false, message: `Cannot cancel order in ${order.status} status` });
+    }
+
+    order.status = 'cancelled';
+    order.cancellationReason = reason;
+    order.cancellationMessage = message;
+
+    // Restore stock
+    for (const item of order.items) {
+      const product = await Dress.findById(item.productId);
+      if (product) {
+        product.stockQuantity += item.quantity;
+        if (product.stockQuantity > 0) {
+          product.stockStatus = 'in_stock';
+        }
+        await product.save();
+      }
+    }
+
+    await order.save();
+
+    res.status(200).json({ success: true, message: 'Order cancelled successfully', data: order });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
 export const renderPaymentPage = async (req, res) => {
   const { sessionId } = req.params;
   const isProduction = process.env.CASHFREE_ENVIRONMENT === 'PROD';

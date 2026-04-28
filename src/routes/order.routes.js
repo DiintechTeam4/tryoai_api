@@ -16,5 +16,6 @@ router.post('/', authMiddleware(['user']), orderController.createOrder);
 router.post('/verify-payment', authMiddleware(['user']), orderController.verifyPayment);
 router.get('/my-orders', authMiddleware(['user']), orderController.getMyOrders);
 router.get('/:id', authMiddleware(['user']), orderController.getOrderById);
+router.post('/:orderId/cancel', authMiddleware(['user']), orderController.cancelOrder);
 
 export default router;

@@ -80,6 +80,11 @@ const userSchema = new Schema(
     preferredColors: [{ type: String }],
     preferredFabrics: [{ type: String }],
     occasionType: [{ type: String }],
+    currentLocation: {
+      lat: { type: Number },
+      lng: { type: Number },
+      updatedAt: { type: Date }
+    }
   },
   { timestamps: true, strict: false },
 );
