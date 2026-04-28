@@ -32,6 +32,9 @@ const planPurchaseSchema = new mongoose.Schema({
   },
   transactionId: {
     type: String
+  },
+  cfOrderId: {
+    type: String
   }
 }, { timestamps: true });
 

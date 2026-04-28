@@ -6,7 +6,7 @@ import User from '../models/user.model.js';
 import Cashfree from '../utils/cashfree.js';
 import CreditCharge from '../models/creditCharge.model.js';
 import CreditUsage from '../models/creditUsage.model.js';
-
+import axios from 'axios';
 // --- Credit Plans CRUD ---
 export const getCreditPlans = async (req, res) => {
   try {
@@ -104,7 +104,10 @@ export const purchaseCreditPlan = async (req, res) => {
     const user = await User.findById(req.user.id);
     if (!user) return res.status(404).json({ success: false, message: 'User not found' });
 
-    // Create a unique order ID for Cashfree
+    const isProduction = process.env.CASHFREE_ENVIRONMENT === 'PROD';
+    const cfClientId = isProduction ? process.env.CASHFREE_CLIENT_ID : process.env.CASHFREE_CLIENT_ID_TEST;
+    const cfSecretKey = isProduction ? process.env.CASHFREE_SECRET_KEY : process.env.CASHFREE_SECRET_KEY_TEST;
+    const cfBaseUrl = isProduction ? "https://api.cashfree.com/pg" : "https://sandbox.cashfree.com/pg";
     const paymentOrderId = `plan_${Date.now()}_${req.user.id.toString().slice(-4)}`;
 
     const cashfreeOrderRequest = {
@@ -120,10 +123,19 @@ export const purchaseCreditPlan = async (req, res) => {
       order_meta: {
         return_url: `${process.env.FRONTEND_URL}/user/dashboard/payment-status?order_id={order_id}&type=plan`,
       },
-      order_note: `Purchase of ${plan.name} (${plan.credits} credits)`
+      order_note: `Purchase of ${plan.name} (${plan.credits} credits)`,
+      payment_link: true
     };
 
-    const cfResponse = await Cashfree.PGCreateOrder(cashfreeOrderRequest);
+    const cfResponse = await axios.post(`${cfBaseUrl}/orders`, cashfreeOrderRequest, {
+      headers: {
+        'x-client-id': cfClientId,
+        'x-client-secret': cfSecretKey,
+        'x-api-version': '2023-08-01',
+        'Content-Type': 'application/json'
+      }
+    });
+
     const cfData = cfResponse.data;
 
     // Create plan purchase record
@@ -134,13 +146,16 @@ export const purchaseCreditPlan = async (req, res) => {
       amount: plan.price,
       creditsAdded: plan.credits,
       paymentStatus: 'pending',
-      transactionId: cfData.order_id
+      transactionId: cfData.order_id,
+      cfOrderId: cfData.cf_order_id
     });
 
     res.json({
       success: true,
       paymentSessionId: cfData.payment_session_id,
-      orderId: cfData.order_id
+      orderId: cfData.order_id,
+      cfOrderId: cfData.cf_order_id,
+      paymentUrl: `${process.env.BACKEND_URL}/api/clients/${req.clientId}/wallet-mgmt/pay/${cfData.payment_session_id}`
     });
   } catch (err) {
     console.error('Plan Purchase Error:', err.response?.data || err.message);
@@ -150,8 +165,14 @@ export const purchaseCreditPlan = async (req, res) => {
 
 export const verifyPlanPayment = async (req, res) => {
   try {
-    const { order_id } = req.body;
-    const response = await Cashfree.PGOrderFetchPayments(order_id);
+    const { order_id, orderId, cfOrderId } = req.body;
+    const targetOrderId = orderId || order_id || cfOrderId;
+
+    if (!targetOrderId) {
+      return res.status(400).json({ success: false, message: 'Order ID is required' });
+    }
+
+    const response = await Cashfree.PGOrderFetchPayments(targetOrderId);
     const payments = response.data;
 
     const successfulPayment = payments.find(p => p.payment_status === 'SUCCESS');
@@ -159,7 +180,10 @@ export const verifyPlanPayment = async (req, res) => {
     if (successfulPayment) {
       // Only update if current status is 'pending' to avoid duplicate credits
       const purchase = await PlanPurchase.findOneAndUpdate(
-        { transactionId: order_id, paymentStatus: 'pending' },
+        { 
+          $or: [{ transactionId: targetOrderId }, { cfOrderId: targetOrderId }], 
+          paymentStatus: 'pending' 
+        },
         { paymentStatus: 'completed' },
         { returnDocument: 'after' }
       );
@@ -179,14 +203,20 @@ export const verifyPlanPayment = async (req, res) => {
         return res.json({ success: true, message: 'Payment verified and credits added' });
       } else {
         // If purchase not found with 'pending' status, check if it's already 'completed'
-        const alreadyCompleted = await PlanPurchase.findOne({ transactionId: order_id, paymentStatus: 'completed' });
+        const alreadyCompleted = await PlanPurchase.findOne({ 
+          $or: [{ transactionId: targetOrderId }, { cfOrderId: targetOrderId }], 
+          paymentStatus: 'completed' 
+        });
         if (alreadyCompleted) {
           return res.json({ success: true, message: 'Payment already verified' });
         }
       }
     } else {
       await PlanPurchase.findOneAndUpdate(
-        { transactionId: order_id, paymentStatus: 'pending' },
+        { 
+          $or: [{ transactionId: targetOrderId }, { cfOrderId: targetOrderId }], 
+          paymentStatus: 'pending' 
+        },
         { paymentStatus: 'failed' }
       );
       return res.status(400).json({ success: false, message: 'Payment failed' });
@@ -324,5 +354,47 @@ export const updateCreditCharges = async (req, res) => {
     res.json({ success: true, data: charges });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
+  }
+};
+export const renderCheckoutPage = async (req, res) => {
+  try {
+    const { sessionId } = req.params;
+    const isProduction = process.env.CASHFREE_ENVIRONMENT === 'PROD';
+    const mode = isProduction ? 'production' : 'sandbox';
+
+    const html = `
+    <!DOCTYPE html>
+    <html lang="en">
+    <head>
+        <meta charset="UTF-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
+        <title>Cashfree Checkout</title>
+        <script src="https://sdk.cashfree.com/js/v3/cashfree.js"></script>
+        <style>
+            body { font-family: sans-serif; display: flex; justify-content: center; align-items: center; height: 100vh; margin: 0; background-color: #f4f7f6; }
+            .loader { border: 4px solid #f3f3f3; border-top: 4px solid #3498db; border-radius: 50%; width: 40px; height: 40px; animation: spin 2s linear infinite; }
+            @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+            .container { text-align: center; }
+        </style>
+    </head>
+    <body>
+        <div class="container">
+            <div class="loader"></div>
+            <p>Redirecting to secure payment gateway...</p>
+        </div>
+        <script>
+            const cashfree = Cashfree({ mode: "${mode}" });
+            cashfree.checkout({
+                paymentSessionId: "${sessionId}",
+                redirectTarget: "_self"
+            });
+        </script>
+    </body>
+    </html>
+    `;
+
+    res.send(html);
+  } catch (err) {
+    res.status(500).send("Error loading checkout page: " + err.message);
   }
 };

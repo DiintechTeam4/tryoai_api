@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getCreditPlans, createCreditPlan, updateCreditPlan, deleteCreditPlan, getUserBalances, getPurchaseHistory, purchaseCreditPlan, verifyPlanPayment, getUserWallet, getCreditCharges, updateCreditCharges, deductCredits } from '../controllers/wallet.controller.js';
+import { getCreditPlans, createCreditPlan, updateCreditPlan, deleteCreditPlan, getUserBalances, getPurchaseHistory, purchaseCreditPlan, verifyPlanPayment, getUserWallet, getCreditCharges, updateCreditCharges, deductCredits, renderCheckoutPage } from '../controllers/wallet.controller.js';
 import authMiddleware from '../middlewares/auth.middleware.js';
 
 const router = Router();
@@ -10,6 +10,7 @@ router.post('/purchase', authMiddleware(['user']), purchaseCreditPlan);
 router.post('/verify-payment', verifyPlanPayment);
 router.get('/user-wallet', authMiddleware(['user']), getUserWallet);
 router.post('/deduct-credits', authMiddleware(['user']), deductCredits);
+router.get('/pay/:sessionId', renderCheckoutPage);
 
 // Management routes still restricted
 router.use(authMiddleware(['client', 'admin', 'superadmin']));
