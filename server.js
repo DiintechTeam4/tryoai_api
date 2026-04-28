@@ -45,6 +45,7 @@ app.use("/api/clienttabs", clientTabsRoutes);
 app.use("/api/storesettings", storeSettingsRoutes);
 app.use("/api/store", storeRoutes);
 app.use("/api/models", fashionModelRoutes);
+app.use("/api/generation", generationRoutes);
 app.use("/upload", uploadRoutes);
 
 import { deleteUserById } from "./src/controllers/user.controller.js";

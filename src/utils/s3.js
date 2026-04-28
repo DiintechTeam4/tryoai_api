@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
+import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import path from 'path';
 import crypto from 'crypto';
 
@@ -28,6 +28,20 @@ export const uploadToR2 = async (file, folder = 'uploads') => {
 
   const url = process.env.R2_PUBLIC_URL ? `${process.env.R2_PUBLIC_URL}/${key}` : null;
   return { key, url };
+};
+
+export const deleteFromR2 = async (key) => {
+  if (!key) return;
+  try {
+    await s3.send(new DeleteObjectCommand({
+      Bucket: process.env.R2_BUCKET_NAME,
+      Key:    key,
+    }));
+    return true;
+  } catch (err) {
+    console.error('R2 Delete Error:', err);
+    return false;
+  }
 };
 
 // AWS S3 — commented out

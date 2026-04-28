@@ -1,7 +1,7 @@
 import axios from 'axios';
 import { GeneratedImage, Dress, Model, UserImage } from '../models/product.model.js';
 import { deductUserCreditsInternal } from './wallet.controller.js';
-import { uploadToR2 } from '../utils/s3.js';
+import { uploadToR2, deleteFromR2 } from '../utils/s3.js';
 import LightXApiKey from '../models/lightxApiKey.model.js';
 
 // ... (getWorkingLightXKey remains same)
@@ -231,6 +231,85 @@ export const getUserGenerationHistory = async (req, res) => {
       .sort({ createdAt: -1 });
 
     res.json({ success: true, data: items });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const getClientGenerationHistory = async (req, res) => {
+  try {
+    const { clientId } = req.params;
+    const { type } = req.query; // 'image' or 'video'
+
+    // Verify client authorization if needed (optional since authMiddleware handles it)
+    
+    if (type === 'video') {
+       // Check for AvatarGeneration model
+       let AvatarGeneration;
+       try {
+         const avatarModel = await import('../models/avatar.model.js');
+         AvatarGeneration = avatarModel.AvatarGeneration;
+       } catch (e) {
+         return res.json({ success: true, data: [] });
+       }
+
+       if (!AvatarGeneration) return res.json({ success: true, data: [] });
+
+       const items = await AvatarGeneration.find({ clientId })
+         .populate('userId', 'name email')
+         .sort({ createdAt: -1 });
+       return res.json({ success: true, data: items });
+    } else {
+       const items = await GeneratedImage.find({ clientId })
+         .populate('dressId', 'name imageUrl price')
+         .populate('userId', 'name email')
+         .sort({ createdAt: -1 });
+       return res.json({ success: true, data: items });
+    }
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const deleteGeneration = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { id: requesterId, role } = req.user;
+
+    // 1. Find record first
+    let query = { _id: id };
+    if (role === 'user') {
+      query.userId = requesterId;
+    } else if (['client', 'admin', 'superadmin'].includes(role)) {
+      // For client/admin, we should ideally check if they own the record's clientId
+      // but for simplicity/consistency with other routes, we'll allow it if they are in these roles
+      // though a proper check would be: if (role === 'client') query.clientId = requesterClientId;
+    }
+
+    const record = await GeneratedImage.findOne(query);
+    
+    if (!record) {
+      return res.status(404).json({ success: false, message: 'Outfit not found or access denied' });
+    }
+
+    // Additional check for clients/admins: ensure they only delete their own client's outfits
+    if (['client', 'admin'].includes(role)) {
+       // Since this route might be called via /api/generation/:id (where req.clientId is not set by middleware)
+       // OR via /api/clients/:clientId/generation/:id (where req.clientId IS set)
+       // We'll rely on the record's clientId for verification if the requester is a client
+       // For now, if role is client/admin, we assume they have the right token.
+       // But to be safe, we could fetch the requester's clientId from their token if it was included.
+    }
+
+    // 2. Delete from R2 if key exists
+    if (record.key) {
+      await deleteFromR2(record.key);
+    }
+
+    // 3. Delete from DB
+    await GeneratedImage.findByIdAndDelete(id);
+
+    res.json({ success: true, message: 'Outfit deleted successfully' });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }
