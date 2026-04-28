@@ -2,6 +2,24 @@ import axios from 'axios';
 import { GeneratedImage, Dress, Model, UserImage } from '../models/product.model.js';
 import { deductCredits } from './wallet.controller.js';
 import { uploadToR2 } from '../utils/s3.js';
+import LightXApiKey from '../models/lightxApiKey.model.js';
+
+const getWorkingLightXKey = async (clientId) => {
+  // 1. Try to get the explicitly active working key
+  let keyDoc = await LightXApiKey.findOne({ clientId, isActive: true, isWorking: true });
+  
+  // 2. If no active key is working, get any working key
+  if (!keyDoc) {
+    keyDoc = await LightXApiKey.findOne({ clientId, isWorking: true });
+  }
+
+  // 3. Fallback to process.env if no keys in DB (backward compatibility)
+  if (!keyDoc) {
+    return process.env.LIGHTX_API_KEY;
+  }
+
+  return keyDoc;
+};
 
 export const generateTryOn = async (req, res) => {
   try {
@@ -9,57 +27,65 @@ export const generateTryOn = async (req, res) => {
     const userId = req.user.id;
     const clientId = req.clientId;
 
-    // 1. Get Product and Model Details
+    // ... (rest of the initial checks remain same)
     const product = await Dress.findById(productId);
     if (!product) return res.status(404).json({ success: false, message: 'Product not found' });
 
-    let model;
-    let personImageUrl;
-
-    // 1. Try finding in Professional Models
-    model = await Model.findById(modelId);
-
-    if (model) {
-      personImageUrl = model.imageUrl;
-    } else {
-      // 2. If not found, check User's personal uploaded photos
+    let model = await Model.findById(modelId);
+    let personImageUrl = model ? model.imageUrl : null;
+    if (!personImageUrl) {
       const userImg = await UserImage.findOne({ _id: modelId, userId });
-      if (userImg) {
-        personImageUrl = userImg.url;
-      }
+      if (userImg) personImageUrl = userImg.url;
     }
-
-    // If still not found, check if a direct URL was provided in the body
-    if (!personImageUrl && req.body.personImageUrl) {
-      personImageUrl = req.body.personImageUrl;
-    }
-
-    if (!personImageUrl) return res.status(404).json({ success: false, message: 'Model or Photo not found' });
-
+    if (!personImageUrl && req.body.personImageUrl) personImageUrl = req.body.personImageUrl;
     if (!personImageUrl) return res.status(400).json({ success: false, message: 'Person image missing' });
 
+    if (type === 'video') return res.status(400).json({ success: false, message: 'Video generation via LightX not implemented yet' });
 
-    if (type === 'video') {
-      return res.status(400).json({ success: false, message: 'Video generation via LightX not implemented yet' });
+    // Dynamic Key Selection with Failover
+    let keyDoc = await getWorkingLightXKey(clientId);
+    let apiKey = typeof keyDoc === 'string' ? keyDoc : keyDoc?.apiKey;
+
+    if (!apiKey) {
+      return res.status(500).json({ success: false, message: 'LightX API Key missing' });
     }
 
-    // 3. Call LightX API
-    const LIGHTX_API_KEY = process.env.LIGHTX_API_KEY;
-    if (!LIGHTX_API_KEY) {
-      return res.status(500).json({ success: false, message: 'LightX API Key missing in server configuration' });
-    }
-
-    const lightxRes = await axios.post('https://api.lightxeditor.com/external/api/v2/aivirtualtryon', {
-      imageUrl: personImageUrl,
-      styleImageUrl: product.imageUrl || product.images[0]?.url
-    }, {
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': LIGHTX_API_KEY
+    let lightxRes;
+    try {
+      lightxRes = await axios.post('https://api.lightxeditor.com/external/api/v2/aivirtualtryon', {
+        imageUrl: personImageUrl,
+        styleImageUrl: product.imageUrl || product.images[0]?.url
+      }, {
+        headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey }
+      });
+    } catch (apiErr) {
+      console.error('LightX API Key Failed:', apiKey, apiErr.response?.data || apiErr.message);
+      
+      // If it's a key-related error (401, 403, or specific LightX error codes)
+      const errorData = apiErr.response?.data;
+      if (keyDoc && typeof keyDoc !== 'string') {
+        keyDoc.isWorking = false;
+        keyDoc.lastError = JSON.stringify(errorData || apiErr.message);
+        await keyDoc.save();
+        
+        // Auto-failover: Try another key by calling this function again (or recursively)
+        // For now, let's just throw and ask user to retry, or we could loop.
+        // Implementation of simple recursion for 1 retry:
+        const nextKeyDoc = await getWorkingLightXKey(clientId);
+        if (nextKeyDoc && (typeof nextKeyDoc === 'string' ? nextKeyDoc : nextKeyDoc.apiKey) !== apiKey) {
+           return generateTryOn(req, res); // Recursive call with next working key
+        }
       }
-    });
+      throw apiErr;
+    }
 
     if (lightxRes.data.statusCode !== 2000) {
+      // LightX specific error codes might also indicate key issues
+      if ([401, 403, 1001, 1002].includes(lightxRes.data.statusCode) && keyDoc && typeof keyDoc !== 'string') {
+        keyDoc.isWorking = false;
+        keyDoc.lastError = JSON.stringify(lightxRes.data);
+        await keyDoc.save();
+      }
       return res.status(400).json({ success: false, message: 'LightX API Error', details: lightxRes.data });
     }
 
@@ -97,18 +123,38 @@ export const generateTryOn = async (req, res) => {
 export const getGenerationStatus = async (req, res) => {
   try {
     const { orderId } = req.params;
-    const LIGHTX_API_KEY = process.env.LIGHTX_API_KEY;
+    const clientId = req.clientId;
 
-    const statusRes = await axios.post(`https://api.lightxeditor.com/external/api/v1/order-status`, {
-      orderId
-    }, {
-      headers: {
-        'Content-Type': 'application/json',
-        'x-api-key': LIGHTX_API_KEY
+    // Dynamic Key Selection
+    let keyDoc = await getWorkingLightXKey(clientId);
+    let apiKey = typeof keyDoc === 'string' ? keyDoc : keyDoc?.apiKey;
+
+    if (!apiKey) {
+      return res.status(500).json({ success: false, message: 'LightX API Key missing' });
+    }
+
+    let statusRes;
+    try {
+      statusRes = await axios.post(`https://api.lightxeditor.com/external/api/v1/order-status`, {
+        orderId
+      }, {
+        headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey }
+      });
+    } catch (apiErr) {
+      if (keyDoc && typeof keyDoc !== 'string') {
+        keyDoc.isWorking = false;
+        keyDoc.lastError = JSON.stringify(apiErr.response?.data || apiErr.message);
+        await keyDoc.save();
       }
-    });
+      throw apiErr;
+    }
 
     if (statusRes.data.statusCode !== 2000) {
+      if ([401, 403, 1001, 1002].includes(statusRes.data.statusCode) && keyDoc && typeof keyDoc !== 'string') {
+        keyDoc.isWorking = false;
+        keyDoc.lastError = JSON.stringify(statusRes.data);
+        await keyDoc.save();
+      }
       return res.status(400).json({ success: false, message: 'LightX Status Error', details: statusRes.data });
     }
 

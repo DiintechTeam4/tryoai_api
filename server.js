@@ -18,6 +18,7 @@ import walletRoutes from "./src/routes/wallet.routes.js";
 import generationRoutes from "./src/routes/generation.routes.js";
 import userImageRoutes from "./src/routes/userImage.routes.js";
 import cancellationReasonRoutes from "./src/routes/cancellationReason.routes.js";
+import lightxApiKeyRoutes from "./src/routes/lightxApiKey.routes.js";
 
 const app = express();
 
@@ -57,6 +58,7 @@ app.use("/api/clients/:clientId/wallet-mgmt", clientMiddleware, walletRoutes);
 app.use("/api/clients/:clientId/generation", clientMiddleware, generationRoutes);
 app.use("/api/clients/:clientId/user-images", clientMiddleware, userImageRoutes);
 app.use("/api/clients/:clientId/cancellation-reasons", clientMiddleware, cancellationReasonRoutes);
+app.use("/api/clients/:clientId/lightx-api-keys", clientMiddleware, lightxApiKeyRoutes);
 
 const PORT = process.env.PORT || 8089;
 
