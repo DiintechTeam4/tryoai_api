@@ -263,7 +263,7 @@ const googleClient = new OAuth2Client(process.env.GOOGLE_CLIENT_ID);
 
 export const userGoogleLogin = async (req, res) => {
   try {
-    const { token, email, name, picture } = req.body;
+    const { token, email, name, picture, googleClientId } = req.body;
     const { clientId, client } = req;
 
     if (!token || !email)
@@ -272,12 +272,14 @@ export const userGoogleLogin = async (req, res) => {
         message: "Google token aur email required hain",
       });
 
+    const targetAudience = googleClientId || process.env.GOOGLE_CLIENT_ID;
+
     let payload;
     try {
       // Verify using idToken (Standard for Mobile/Android devs)
       const ticket = await googleClient.verifyIdToken({
         idToken: token,
-        audience: process.env.GOOGLE_CLIENT_ID,
+        audience: targetAudience,
       });
       payload = ticket.getPayload();
     } catch (verifyErr) {
