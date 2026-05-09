@@ -42,13 +42,22 @@ export const generateTryOn = async (req, res) => {
     }
 
     // ... (rest of the initial checks remain same)
-    const product = await Dress.findById(productId);
-    if (!product) return res.status(404).json({ success: false, message: 'Product not found' });
+    let product = await Dress.findById(productId);
+    let styleImageUrl = product ? (product.imageUrl || product.images[0]?.url) : null;
+
+    if (!styleImageUrl) {
+      const userProd = await UserImage.findOne({ _id: productId, userId, type: 'dress' });
+      if (userProd) {
+        styleImageUrl = userProd.url;
+      }
+    }
+
+    if (!styleImageUrl) return res.status(404).json({ success: false, message: 'Product image not found' });
 
     let model = await Model.findById(modelId);
-    let personImageUrl = model ? model.imageUrl : null;
+    let personImageUrl = model ? (model.imageUrl || model.photo?.url) : null;
     if (!personImageUrl) {
-      const userImg = await UserImage.findOne({ _id: modelId, userId });
+      const userImg = await UserImage.findOne({ _id: modelId, userId, type: 'model' });
       if (userImg) personImageUrl = userImg.url;
     }
     if (!personImageUrl && req.body.personImageUrl) personImageUrl = req.body.personImageUrl;
@@ -68,7 +77,7 @@ export const generateTryOn = async (req, res) => {
     try {
       lightxRes = await axios.post('https://api.lightxeditor.com/external/api/v2/aivirtualtryon', {
         imageUrl: personImageUrl,
-        styleImageUrl: product.imageUrl || product.images[0]?.url
+        styleImageUrl: styleImageUrl
       }, {
         headers: { 'Content-Type': 'application/json', 'x-api-key': apiKey }
       });
@@ -110,8 +119,8 @@ export const generateTryOn = async (req, res) => {
       userId,
       clientId,
       taskId: orderId,
-      modelId: model?._id,
-      dressId: product._id,
+      modelId,
+      dressId: productId,
       status: status === 'active' || status === 'init' ? 'processing' : status,
       url: '', // Will be filled once completed
       key: 'pending',

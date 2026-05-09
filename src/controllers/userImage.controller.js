@@ -37,7 +37,8 @@ export const getUserPhotos = async (req, res) => {
     const userId = req.user.id;
     const clientId = req.clientId;
 
-    const photos = await UserImage.find({ userId, clientId, type: 'model' }).sort({ createdAt: -1 });
+    const { type = 'model' } = req.query;
+    const photos = await UserImage.find({ userId, clientId, type }).sort({ createdAt: -1 });
 
     res.json({ success: true, data: photos });
   } catch (err) {
