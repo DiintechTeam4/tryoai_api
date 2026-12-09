@@ -1,12 +1,46 @@
+import mongoose from 'mongoose';
 import { Dress } from '../models/product.model.js';
 import User from '../models/user.model.js';
 import Cart from '../models/cart.model.js';
 import { uploadToR2 } from '../utils/s3.js';
 
+/**
+ * Builds the base Dress filter for a client, supporting cross-client ?storeUserId=<id>.
+ * Falls back to untagged dresses of the store user's clientId when no products have storeUserId set yet.
+ */
+const buildBaseStoreQuery = async (clientId, storeUserId) => {
+  if (!storeUserId) return { clientId: String(clientId) };
+
+  if (!mongoose.Types.ObjectId.isValid(storeUserId)) {
+    return null;
+  }
+
+  const storeUser = await User.findById(storeUserId).select('clientId');
+  if (!storeUser) {
+    return null;
+  }
+
+  const targetClientId = storeUser.clientId;
+  const hasTaggedProducts = await Dress.exists({ clientId: targetClientId, storeUserId });
+
+  if (hasTaggedProducts) {
+    return { clientId: targetClientId, storeUserId };
+  }
+
+  return {
+    clientId: targetClientId,
+    $or: [{ storeUserId }, { storeUserId: { $exists: false } }, { storeUserId: null }],
+  };
+};
+
 export const getStoreMetadata = async (req, res) => {
   try {
     const { clientId } = req.params;
-    const query = { clientId: String(clientId) };
+    const { storeUserId } = req.query;
+    const query = await buildBaseStoreQuery(clientId, storeUserId);
+    if (!query) {
+      return res.json({ success: true, data: { categories: [], subcategories: [], types: [] } });
+    }
     
     const categories = await Dress.distinct('category', query);
     const subcategories = await Dress.distinct('subcategory', query);
@@ -28,22 +62,42 @@ export const getStoreMetadata = async (req, res) => {
 export const getStoreItems = async (req, res) => {
   try {
     const { clientId } = req.params;
-    const { page = 1, limit = 10, search, category, subcategory, type, stockStatus, minPrice, maxPrice, sortBy = 'createdAt', sortOrder = 'desc' } = req.query;
+    const { page = 1, limit = 10, search, category, subcategory, type, stockStatus, isNewArrival, minPrice, maxPrice, storeUserId, sortBy = 'createdAt', sortOrder = 'desc' } = req.query;
 
-    const query = { clientId };
+    const query = await buildBaseStoreQuery(clientId, storeUserId);
+    if (!query) {
+      return res.json({
+        success: true,
+        data: [],
+        pagination: {
+          total: 0,
+          page: parseInt(page),
+          limit: parseInt(limit),
+          pages: 0
+        }
+      });
+    }
 
     if (search) {
-      query.$or = [
+      const searchOr = [
         { name: { $regex: search, $options: 'i' } },
         { brand: { $regex: search, $options: 'i' } },
         { description: { $regex: search, $options: 'i' } }
       ];
+      if (query.$or) {
+        query.$and = [{ $or: query.$or }, { $or: searchOr }];
+        delete query.$or;
+      } else {
+        query.$or = searchOr;
+      }
     }
     
     if (category && category !== "") query.category = category;
     if (subcategory && subcategory !== "") query.subcategory = subcategory;
     if (type && type !== "") query.type = type;
     if (stockStatus) query.stockStatus = stockStatus;
+    if (isNewArrival === 'true' || isNewArrival === true) query.isNewArrival = true;
+    else if (isNewArrival === 'false' || isNewArrival === false) query.isNewArrival = false;
 
     if ((minPrice !== undefined && minPrice !== "") || (maxPrice !== undefined && maxPrice !== "")) {
       query.price = {};
@@ -115,6 +169,10 @@ export const createStoreItem = async (req, res) => {
       data.images.push(...uploadedImages);
     }
 
+    if (data.storeUserId === '' || data.storeUserId === 'null' || data.storeUserId === 'undefined') {
+      delete data.storeUserId;
+    }
+
     const item = await Dress.create({ clientId, ...data });
     res.status(201).json({ success: true, data: item });
   } catch (error) { res.status(500).json({ success: false, message: error.message }); }
@@ -148,6 +206,10 @@ export const updateStoreItem = async (req, res) => {
       const uploadPromises = req.files.map(file => uploadToR2(file, `store/${clientId}`));
       const uploadedImages = await Promise.all(uploadPromises);
       data.images.push(...uploadedImages);
+    }
+
+    if (data.storeUserId === '' || data.storeUserId === 'null' || data.storeUserId === 'undefined') {
+      delete data.storeUserId;
     }
 
     const item = await Dress.findByIdAndUpdate(req.params.id, data, { new: true });

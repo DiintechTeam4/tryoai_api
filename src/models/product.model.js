@@ -3,8 +3,9 @@ import mongoose from 'mongoose';
 const { Schema } = mongoose;
 
 const dressSchema = new Schema({
-  clientId:  { type: String, required: true, index: true },
-  clientRef: { type: Schema.Types.ObjectId, ref: 'Client' },
+  clientId:    { type: String, required: true, index: true },
+  clientRef:   { type: Schema.Types.ObjectId, ref: 'Client' },
+  storeUserId: { type: Schema.Types.ObjectId, ref: 'User', index: true },
   brand: String, category: { type: String, required: true }, subcategory: String,
   type: { type: String, required: true }, name: String, description: String,
   imageKey: String, imageUrl: String,

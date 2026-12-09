@@ -111,6 +111,30 @@ export const getClientProfile = async (req, res) => {
   }
 };
 
+const PUBLIC_STORE_USER_FIELDS =
+  '_id name brandName storeName brandLogo profileImage location city area pincode type clientId clientRef';
+
+const fetchStoreUsers = async ({ clientId, publicOnly, page, limit }) => {
+  const User = (await import('../models/user.model.js')).default;
+  const selectFields = publicOnly
+    ? PUBLIC_STORE_USER_FIELDS
+    : '-password -otpCode -otpExpiry';
+
+  const total = await User.countDocuments({ clientId });
+  const parsedPage = Math.max(1, parseInt(page, 10) || 1);
+  const parsedLimit = limit ? Math.max(1, parseInt(limit, 10)) : 0;
+
+  let query = User.find({ clientId }).select(selectFields).sort({ createdAt: -1 });
+  if (parsedLimit > 0) {
+    query = query.skip((parsedPage - 1) * parsedLimit).limit(parsedLimit);
+  }
+
+  const users = await query;
+  const pages = parsedLimit > 0 ? Math.max(1, Math.ceil(total / parsedLimit)) : 1;
+
+  return { users, total, page: parsedPage, pages };
+};
+
 export const getClientUsers = async (req, res) => {
   try {
     const { clientId } = req.params;
@@ -121,10 +145,38 @@ export const getClientUsers = async (req, res) => {
         return res.status(403).json({ success: false, message: 'Access denied' });
     }
 
-    const User = (await import('../models/user.model.js')).default;
-    const users = await User.find({ clientId }).select('-password -otpCode -otpExpiry').sort({ createdAt: -1 });
+    const publicOnly = req.user.role === 'user';
+    const { users, total, page, pages } = await fetchStoreUsers({
+      clientId,
+      publicOnly,
+      page: req.query.page,
+      limit: req.query.limit,
+    });
 
-    return res.json({ success: true, count: users.length, users });
+    return res.json({ success: true, count: users.length, total, page, pages, users });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+export const getPublicClientStores = async (req, res) => {
+  try {
+    const { clientId } = req.params;
+
+    if (req.user.role === 'client') {
+      const self = await Client.findById(req.user.id);
+      if (!self || self.clientId !== clientId)
+        return res.status(403).json({ success: false, message: 'Access denied' });
+    }
+
+    const { users, total, page, pages } = await fetchStoreUsers({
+      clientId,
+      publicOnly: true,
+      page: req.query.page,
+      limit: req.query.limit,
+    });
+
+    return res.json({ success: true, count: users.length, total, page, pages, users });
   } catch (err) {
     return res.status(500).json({ success: false, message: err.message });
   }
