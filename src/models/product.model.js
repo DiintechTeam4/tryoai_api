@@ -5,6 +5,7 @@ const { Schema } = mongoose;
 const dressSchema = new Schema({
   clientId:    { type: String, required: true, index: true },
   clientRef:   { type: Schema.Types.ObjectId, ref: 'Client' },
+  userId:      { type: Schema.Types.ObjectId, ref: 'User', index: true },
   storeUserId: { type: Schema.Types.ObjectId, ref: 'User', index: true },
   brand: String, category: { type: String, required: true }, subcategory: String,
   type: { type: String, required: true }, name: String, description: String,

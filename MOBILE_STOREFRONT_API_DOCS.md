@@ -178,6 +178,6 @@ Selected store product (`_id`) par Try-On generate karne ke liye:
 
 ---
 
-## 4. Admin / Product Creation Note (`storeUserId`)
-- `POST /api/store/:clientId/items` aur `PUT /api/store/:clientId/items/:id` ab optional `storeUserId` field bhi accept karte hain.
-- Jab tak products par individual `storeUserId` tag nahi hota, `GET /api/store/CLI471556OO3R/items?storeUserId=<_id>` automatically us store ke `clientId` (`CLI411801IJDQ`) ke untagged products return karega. Jaise hi products par `storeUserId` save hoga, strictly usi store user ke products filter honge.
+## 4. Admin / Product Creation Note (`storeUserId` & `userId`)
+- `POST /api/store/:clientId/items` aur `PUT /api/store/:clientId/items/:id` ab `storeUserId` aur `userId` dono accept karte hain (ek bhejne par doosra bhi automatically sync ho jata hai).
+- `GET /api/store/CLI471556OO3R/items?storeUserId=<_id>` aur `GET /api/store/CLI471556OO3R/metadata?storeUserId=<_id>` ab **strictly** us store user ke products (`storeUserId` ya `userId` match karke) return karte hain — agar kisi store ke paas 0 products hain toh `data: []` return hoga.

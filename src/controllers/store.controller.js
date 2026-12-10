@@ -6,7 +6,7 @@ import { uploadToR2 } from '../utils/s3.js';
 
 /**
  * Builds the base Dress filter for a client, supporting cross-client ?storeUserId=<id>.
- * Falls back to untagged dresses of the store user's clientId when no products have storeUserId set yet.
+ * Strictly matches products owned by that store user (via storeUserId or userId).
  */
 const buildBaseStoreQuery = async (clientId, storeUserId) => {
   if (!storeUserId) return { clientId: String(clientId) };
@@ -20,16 +20,10 @@ const buildBaseStoreQuery = async (clientId, storeUserId) => {
     return null;
   }
 
-  const targetClientId = storeUser.clientId;
-  const hasTaggedProducts = await Dress.exists({ clientId: targetClientId, storeUserId });
-
-  if (hasTaggedProducts) {
-    return { clientId: targetClientId, storeUserId };
-  }
-
+  const targetOwnerId = new mongoose.Types.ObjectId(storeUserId);
   return {
-    clientId: targetClientId,
-    $or: [{ storeUserId }, { storeUserId: { $exists: false } }, { storeUserId: null }],
+    clientId: storeUser.clientId,
+    $or: [{ storeUserId: targetOwnerId }, { userId: targetOwnerId }],
   };
 };
 
@@ -169,9 +163,13 @@ export const createStoreItem = async (req, res) => {
       data.images.push(...uploadedImages);
     }
 
-    if (data.storeUserId === '' || data.storeUserId === 'null' || data.storeUserId === 'undefined') {
-      delete data.storeUserId;
+    for (const field of ['storeUserId', 'userId']) {
+      if (data[field] === '' || data[field] === 'null' || data[field] === 'undefined') {
+        delete data[field];
+      }
     }
+    if (data.storeUserId && !data.userId) data.userId = data.storeUserId;
+    if (data.userId && !data.storeUserId) data.storeUserId = data.userId;
 
     const item = await Dress.create({ clientId, ...data });
     res.status(201).json({ success: true, data: item });
@@ -208,9 +206,13 @@ export const updateStoreItem = async (req, res) => {
       data.images.push(...uploadedImages);
     }
 
-    if (data.storeUserId === '' || data.storeUserId === 'null' || data.storeUserId === 'undefined') {
-      delete data.storeUserId;
+    for (const field of ['storeUserId', 'userId']) {
+      if (data[field] === '' || data[field] === 'null' || data[field] === 'undefined') {
+        delete data[field];
+      }
     }
+    if (data.storeUserId && !data.userId) data.userId = data.storeUserId;
+    if (data.userId && !data.storeUserId) data.storeUserId = data.userId;
 
     const item = await Dress.findByIdAndUpdate(req.params.id, data, { new: true });
     res.json({ success: true, data: item });
