@@ -47,9 +47,19 @@ export const updateLightXApiKey = async (req, res) => {
       await LightXApiKey.updateMany({ clientId, _id: { $ne: id } }, { isActive: false });
     }
 
+    const updatePayload = {
+      keyName,
+      apiKey,
+      isActive,
+      isWorking: isWorking !== undefined ? isWorking : true,
+    };
+    if (updatePayload.isWorking) {
+      updatePayload.lastError = null;
+    }
+
     const updatedKey = await LightXApiKey.findByIdAndUpdate(
       id,
-      { keyName, apiKey, isActive, isWorking },
+      updatePayload,
       { new: true }
     );
 
@@ -77,9 +87,11 @@ export const toggleKeyStatus = async (req, res) => {
       const key = await LightXApiKey.findById(id);
       if (!key) return res.status(404).json({ success: false, message: "Key not found" });
 
-      // If we are activating this key, deactivate others
+      // If we are activating this key, deactivate others and reset working status
       if (!key.isActive) {
         await LightXApiKey.updateMany({ clientId }, { isActive: false });
+        key.isWorking = true;
+        key.lastError = null;
       }
 
       key.isActive = !key.isActive;

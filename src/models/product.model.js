@@ -54,6 +54,7 @@ const generatedImageSchema = new Schema({
   modelId:   { type: Schema.Types.ObjectId, ref: 'Model' },
   dressId:   { type: Schema.Types.ObjectId, ref: 'Dress' },
   clothType: String, status: String, progress: Number,
+  apiKeyId:  { type: Schema.Types.ObjectId, ref: 'LightXApiKey' },
   key:       { type: String, required: true },
   url:       String, rawProviderUrl: String,
   meta:      { type: mongoose.Schema.Types.Mixed },
